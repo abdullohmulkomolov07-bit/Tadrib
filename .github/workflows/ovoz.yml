@@ -1,0 +1,40 @@
+name: Eshitish ovozlari
+on:
+  workflow_dispatch:
+    inputs:
+      qayta:
+        description: "Qaytadan yaratiladigan raqamlar, masalan: 3 8 (bo'sh qoldirsangiz, faqat yangilari)"
+        required: false
+permissions:
+  contents: write
+  pages: write
+concurrency: tadrib-ovoz
+jobs:
+  ovoz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Ovoz yaratish
+        env:
+          ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+          QAYTA: ${{ inputs.qayta }}
+        run: node ovoz.mjs
+      - name: Saqlash
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "tadrib-bot"
+          git config user.email "tadrib-bot@users.noreply.github.com"
+          [ -d audio ] || exit 0
+          git add -A audio
+          git diff --cached --quiet && exit 0
+          git commit -qm "Eshitish ovozlari"
+          git pull -q --rebase
+          git push
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true
