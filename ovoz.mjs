@@ -3,10 +3,13 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 const KEY = (process.env.ELEVENLABS_API_KEY || "").trim(), API = process.env.EL_URL || "https://api.elevenlabs.io";
-const MODEL = process.env.MODEL || "eleven_v4", SRC = process.env.MATN || "a1.json", OUT = "audio/t", SR = 44100;
+const MODEL = process.env.MODEL || "eleven_v4", OUT = "audio/t", SR = 44100;
 if (!KEY) { console.error("ELEVENLABS_API_KEY topilmadi: Settings > Secrets and variables > Actions"); process.exit(1); }
-const J = JSON.parse(fs.readFileSync(SRC, "utf8")), D = J.D, FEM = new Set(J.ayollar);
-const redo = new Set((process.env.QAYTA || "").toLowerCase().match(/\d+/g) || []);
+// har daraja alohida faylda: a1.json, a2.json, ... Tayyor audiolar qayta yaratilmaydi.
+const FILES = ["a1", "a2", "b1", "b2", "c1", "c2"].filter(x => fs.existsSync(x + ".json"));
+// QAYTA: "a2-6 a2-14"; faqat raqam yozilsa, eng oxirgi daraja olinadi
+const redo = new Set(((process.env.QAYTA || "").toLowerCase().match(/(?:[abc][12]\s*-\s*)?\d+/g) || []).map(x => { x = x.replace(/\s/g, ""); return x.includes("-") ? x : FILES[FILES.length - 1] + "-" + x; }));
+let J, D, FEM;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const hash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) >>> 0; return h.toString(36); };
 const ff = (a, input) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a], { input, maxBuffer: 1 << 29 });
@@ -66,9 +69,11 @@ const mf = OUT + "/index.json"; let I = {}; try { I = JSON.parse(fs.readFileSync
 async function qoldi() { try { const r = await fetch(API + "/v1/user/subscription", { headers: { "xi-api-key": KEY } }); if (!r.ok) return null; const j = await r.json(); return j.character_limit - j.character_count; } catch (e) { return null; } }
 const q0 = await qoldi();
 let made = 0, had = 0, bad = 0;
+for (const lv of FILES) {
+J = JSON.parse(fs.readFileSync(lv + ".json", "utf8")); D = J.D; FEM = new Set(J.ayollar);
 for (const d of D) {
-  const h = hash(JSON.stringify([d.L, d.sp, d.gap, d.gaps, d.bg, d.vol, d.fx, MODEL])), old = I[d.id];
-  if (old && old.h === h && fs.existsSync(`${OUT}/${old.f}`) && !redo.has(String(d.n))) { had++; continue; }
+  const h = hash(JSON.stringify([d.L, d.sp, d.gap, d.gaps, d.bg, d.vol, d.fx, MODEL, ...(d.from != null || d.to != null ? [d.from, d.to] : [])])), old = I[d.id];
+  if (old && old.h === h && fs.existsSync(`${OUT}/${old.f}`) && !redo.has(d.id)) { had++; continue; }
   const f = `${d.id}-${h}-${Date.now().toString(36)}.mp3`;
   try { const t = await make(d, `${OUT}/${f}`); if (old && old.f !== f) fs.rmSync(`${OUT}/${old.f}`, { force: true }); I[d.id] = { f, h, t }; fs.writeFileSync(mf, JSON.stringify(I)); made++; console.log(d.id, "tayyor"); }
   catch (e) { bad++; fs.rmSync(`${OUT}/${f}`, { force: true }); console.error("XATO", d.id, e.message); }
@@ -76,7 +81,8 @@ for (const d of D) {
 // tinglash sahifasi
 const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const cards = D.filter(d => I[d.id]).map(d => { const x = I[d.id]; return `<section><div class="h"><b>${d.n}</b><span>${d.lv} · ${esc(d.ty)}</span></div><h2 dir="rtl" lang="ar">${esc(d.t)}</h2><audio controls preload="none" src="t/${x.f}"></audio><button class="m">Matnni ko'rish</button><div class="l" hidden>${d.L.map((l, i) => `<p dir="rtl" lang="ar" data-a="${x.t[i][0]}" data-b="${x.t[i][1]}"><i>${esc(l[0])}</i>${esc(l[1])}<small dir="ltr" lang="uz">${esc(d.tr[i])}</small></p>`).join("")}</div></section>`; }).join("\n");
-fs.writeFileSync("audio/a1.html", `<!doctype html><html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Tadrib: A1 audiolari</title><style>*{box-sizing:border-box}body{font:17px/1.45 system-ui;max-width:680px;margin:0 auto;padding:20px 16px 60px;background:#f6f8fe;color:#0f1f45}h1{font-size:25px;margin:0 0 4px}section{background:#fff;border-radius:20px;padding:16px;margin:14px 0;box-shadow:0 0 0 1px #dfe7fa}.h{display:flex;align-items:center;gap:10px;font-weight:700;color:#5b6a92;font-size:15px}.h b{width:32px;height:32px;border-radius:50%;background:#1d4ed8;color:#fff;display:grid;place-items:center}h2{font-size:27px;line-height:1.7;margin:4px 0 8px}audio{width:100%;height:46px}.m{margin-top:10px;border:0;border-radius:14px;padding:12px 16px;font:700 16px system-ui;background:#e6eeff;color:#1d4ed8;width:100%}.l p{font-size:24px;line-height:1.9;margin:8px 0;padding:6px 12px;border-radius:14px;cursor:pointer}.l p.on{background:#fff4d6}.l small{display:block;font:16px/1.4 system-ui;color:#5b6a92;text-align:left}.l i{display:block;font-style:normal;font-size:16px;line-height:1.5;color:#1d4ed8}</style><h1>A1 audiolari</h1><p>Avval matnsiz tinglang. Keyin matnni ochib, harakatlarni tekshiring: gapni bossangiz, audio shu joydan boshlanadi. Yoqmaganining raqamini yozib yuboring.</p>${cards}<script>document.querySelectorAll("section").forEach(s=>{const a=s.querySelector("audio"),l=s.querySelector(".l"),m=s.querySelector(".m"),P=[...l.children];m.onclick=()=>{l.hidden=!l.hidden;m.textContent=l.hidden?"Matnni ko'rish":"Matnni yopish"};P.forEach(p=>p.onclick=()=>{const go=()=>{a.currentTime=+p.dataset.a};a.readyState?go():a.addEventListener("loadedmetadata",go,{once:true});a.play()});a.ontimeupdate=()=>P.forEach(p=>p.classList.toggle("on",a.currentTime>=+p.dataset.a&&a.currentTime<+p.dataset.b));a.onplay=()=>document.querySelectorAll("audio").forEach(x=>x!==a&&x.pause())})</script></html>`);
+fs.writeFileSync(`audio/${lv}.html`, `<!doctype html><html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Tadrib: ${lv.toUpperCase()} audiolari</title><style>*{box-sizing:border-box}body{font:17px/1.45 system-ui;max-width:680px;margin:0 auto;padding:20px 16px 60px;background:#f6f8fe;color:#0f1f45}h1{font-size:25px;margin:0 0 4px}section{background:#fff;border-radius:20px;padding:16px;margin:14px 0;box-shadow:0 0 0 1px #dfe7fa}.h{display:flex;align-items:center;gap:10px;font-weight:700;color:#5b6a92;font-size:15px}.h b{width:32px;height:32px;border-radius:50%;background:#1d4ed8;color:#fff;display:grid;place-items:center}h2{font-size:27px;line-height:1.7;margin:4px 0 8px}audio{width:100%;height:46px}.m{margin-top:10px;border:0;border-radius:14px;padding:12px 16px;font:700 16px system-ui;background:#e6eeff;color:#1d4ed8;width:100%}.l p{font-size:24px;line-height:1.9;margin:8px 0;padding:6px 12px;border-radius:14px;cursor:pointer}.l p.on{background:#fff4d6}.l small{display:block;font:16px/1.4 system-ui;color:#5b6a92;text-align:left}.l i{display:block;font-style:normal;font-size:16px;line-height:1.5;color:#1d4ed8}</style><h1>${lv.toUpperCase()} audiolari</h1><p>Avval matnsiz tinglang. Keyin matnni ochib, harakatlarni tekshiring: gapni bossangiz, audio shu joydan boshlanadi. Yoqmaganining raqamini yozib yuboring.</p>${cards}<script>document.querySelectorAll("section").forEach(s=>{const a=s.querySelector("audio"),l=s.querySelector(".l"),m=s.querySelector(".m"),P=[...l.children];m.onclick=()=>{l.hidden=!l.hidden;m.textContent=l.hidden?"Matnni ko'rish":"Matnni yopish"};P.forEach(p=>p.onclick=()=>{const go=()=>{a.currentTime=+p.dataset.a};a.readyState?go():a.addEventListener("loadedmetadata",go,{once:true});a.play()});a.ontimeupdate=()=>P.forEach(p=>p.classList.toggle("on",a.currentTime>=+p.dataset.a&&a.currentTime<+p.dataset.b));a.onplay=()=>document.querySelectorAll("audio").forEach(x=>x!==a&&x.pause())})</script></html>`);
+}
 console.log(`Tamom: yangi ${made}, bor edi ${had}, xato ${bad}. Matn uchun ketgan belgi: ${spent}`);
 const q1 = await qoldi(); if (q0 != null && q1 != null) console.log(`Hisobda edi: ${q0} kredit, qoldi: ${q1}, ketdi: ${q0 - q1}`);
 if (bad && !made && !had) process.exit(1);
